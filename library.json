@@ -1,6 +1,6 @@
 {
   "name": "WsLcd316Display",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Écran de la Waveshare ESP32-S3-LCD-3.16 (ST7701, RGB 320×820) avec LVGL 9 en paysage : brochage, init ST7701, réglages validés sur la carte (tampons de rebond, fréquence pixel, rotation, mémoire) et outils de diagnostic.",
   "keywords": "waveshare, esp32-s3, st7701, rgb, lvgl, display",
   "frameworks": "arduino",

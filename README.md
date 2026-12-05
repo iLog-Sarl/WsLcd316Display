@@ -48,6 +48,22 @@ avant que l'écran ait consommé l'autre tampon.
 En paysage, un tampon de N lignes natives est une **bande verticale** de N pixels : un
 tampon rempli en retard donne une bande d'image décalée ou périmée, puis l'image se recale.
 
+### Ce qui retarde la recopie : le rendu, pas seulement le Wi-Fi
+
+La flash et la PSRAM partagent le même bus (MSPI) et le même cache. Un rendu qui lit
+beaucoup la flash ralentit la recopie de l'interruption autant qu'un rendu qui écrit en
+PSRAM. Mesuré sur la démo (décembre 2026), avec `render_stats_take()` et la sonde de
+latence :
+
+| Cause | Effet mesuré | Parade |
+|---|---|---|
+| Crénage TinyTTF (`LV_FONT_KERNING_NORMAL`) : tables de la police relues en flash pour chaque paire de lettres, sans cache | page à texte et courbe : 58–68 % du cœur 1 → 18 % sans crénage | `LV_FONT_KERNING_NONE` |
+| Glyphe TrueType absent du cache, tracé par stb_truetype à la première visite d'un écran | image de ~650 ms, interruption retardée de 1,7 ms (budget 1,13 ms) : **image décalée** | caches de glyphes assez grands pour toute l'interface, et chaque écran dessiné une fois au démarrage, rétroéclairage éteint |
+| Label réécrit à l'identique chaque seconde | redessiné quand même | ne changer le texte que s'il diffère |
+| Aiguilles `lv_scale_set_line_needle_value` : la ligne part du coin du cadran | tout le cadran redessiné chaque seconde (~290 ms) | lignes indépendantes, chacune dans son cadre serré |
+
+Après ces parades, la latence maximale est la même sur tous les écrans (~1,0–1,25 ms).
+
 ### Régler une autre dalle RGB
 
 1. Mesurer la recopie d'un tampon : `diag::measure_bounce_copy(lignes × largeur × 2)` (minimum).
@@ -98,13 +114,18 @@ void setup() {
 
 Exemple complet : `examples/Minimal` (compile depuis ce dossier : `pio run`).
 
+Diagnostic : `display::render_stats_take()` rend, depuis l'appel précédent, le temps passé
+dans `lv_timer_handler` (et son plus long passage), le temps de recopie vers l'image en
+PSRAM et le nombre de pixels recopiés. Avec `diag::latency_take()`, on repère l'écran ou
+le moment qui retarde l'interruption de l'écran (voir le tableau ci-dessus).
+
 ## Contenu
 
 ```
 src/WsLcd316Display.h   en-tête unique
 src/ws316_board.h       brochage et timings (ws316::board)
 src/ws316_st7701.*      init ST7701 (SPI 3 fils logiciel) + panneau RGB esp_lcd (ws316::display)
-src/ws316_lvgl_port.*   LVGL : rotation, tâche, verrou, rétroéclairage (ws316::display)
+src/ws316_lvgl_port.*   LVGL : rotation, tâche, verrou, rétroéclairage, charge du rendu (ws316::display)
 src/ws316_diag.*        sonde de latence à 4 kHz, mesure de recopie (ws316::diag)
 extras/lv_conf.h        configuration LVGL validée
 examples/Minimal/       exemple

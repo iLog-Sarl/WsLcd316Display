@@ -39,4 +39,15 @@ void backlight_init(uint8_t percent);
 void backlight_set(uint8_t percent);
 uint8_t backlight_get();
 
+// Charge du rendu depuis l'appel précédent : de quoi repérer un écran qui
+// sollicite trop la PSRAM (que l'écran lit en continu).
+struct RenderStats {
+    uint32_t window_us;     // durée couverte
+    uint32_t busy_us;       // temps dans lv_timer_handler (rendu et vidage compris)
+    uint32_t flush_us;      // dont recopie des bandes vers l'image en PSRAM
+    uint32_t flushed_px;    // pixels recopiés
+    uint32_t max_frame_us;  // plus long passage de lv_timer_handler
+};
+RenderStats render_stats_take();
+
 }  // namespace ws316::display

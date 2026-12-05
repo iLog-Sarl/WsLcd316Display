@@ -30,6 +30,11 @@ SemaphoreHandle_t s_mutex = nullptr;
 uint8_t *s_rotate_buf = nullptr;
 uint8_t s_backlight = 100;
 
+// Compteurs de render_stats_take(), écrits par la tâche LVGL
+portMUX_TYPE s_stats_mux = portMUX_INITIALIZER_UNLOCKED;
+RenderStats s_stats = {};
+int64_t s_stats_since_us = 0;
+
 uint32_t tick_ms() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
 
 void *alloc_fast(size_t size) {
@@ -55,7 +60,13 @@ void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map) {
         px_map = s_rotate_buf;
     }
     // Copie synchrone dans le tampon d'image : le tampon de rendu est libre aussitôt.
+    const int64_t t0 = esp_timer_get_time();
     esp_lcd_panel_draw_bitmap(s_panel, dest.x1, dest.y1, dest.x2 + 1, dest.y2 + 1, px_map);
+    const uint32_t us = static_cast<uint32_t>(esp_timer_get_time() - t0);
+    portENTER_CRITICAL(&s_stats_mux);
+    s_stats.flush_us += us;
+    s_stats.flushed_px += static_cast<uint32_t>(lv_area_get_size(&dest));
+    portEXIT_CRITICAL(&s_stats_mux);
     lv_display_flush_ready(disp);
 }
 
@@ -63,8 +74,14 @@ void lvgl_task(void *) {
     for (;;) {
         uint32_t wait_ms = 5;
         if (xSemaphoreTakeRecursive(s_mutex, portMAX_DELAY) == pdTRUE) {
+            const int64_t t0 = esp_timer_get_time();
             wait_ms = lv_timer_handler();
+            const uint32_t us = static_cast<uint32_t>(esp_timer_get_time() - t0);
             xSemaphoreGiveRecursive(s_mutex);
+            portENTER_CRITICAL(&s_stats_mux);
+            s_stats.busy_us += us;
+            if (us > s_stats.max_frame_us) s_stats.max_frame_us = us;
+            portEXIT_CRITICAL(&s_stats_mux);
         }
         wait_ms = LV_CLAMP(2, wait_ms, 30);
         vTaskDelay(pdMS_TO_TICKS(wait_ms));
@@ -113,6 +130,17 @@ bool lvgl_port_init(lv_display_rotation_t rotation) {
 }
 
 lv_display_t *lvgl_display() { return s_display; }
+
+RenderStats render_stats_take() {
+    const int64_t now = esp_timer_get_time();
+    portENTER_CRITICAL(&s_stats_mux);
+    RenderStats st = s_stats;
+    s_stats = {};
+    st.window_us = static_cast<uint32_t>(now - s_stats_since_us);
+    s_stats_since_us = now;
+    portEXIT_CRITICAL(&s_stats_mux);
+    return st;
+}
 
 bool lvgl_lock(uint32_t timeout_ms) {
     if (!s_mutex) return false;
