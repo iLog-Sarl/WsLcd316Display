@@ -112,7 +112,9 @@ void setup() {
 }
 ```
 
-Exemple complet : `examples/Minimal` (compile depuis ce dossier : `pio run`).
+Exemple complet : `examples/Minimal` (compile depuis ce dossier : `pio run`). Application
+complète (trois tableaux animés, Wi-Fi, capteurs) :
+[Waveshare-ESP32-S3-LCD-3.16-Demo](https://github.com/Mib314/Waveshare-ESP32-S3-LCD-3.16-Demo).
 
 Diagnostic : `display::render_stats_take()` rend, depuis l'appel précédent, le temps passé
 dans `lv_timer_handler` (et son plus long passage), le temps de recopie vers l'image en
